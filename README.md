@@ -19,7 +19,7 @@ unknown outcomes are never retried automatically.
 ## Setup
 
 Requires a reviewed workstation-fork release and VSCodium Web with access to the
-same filesystem paths. The manifest's `^0.17.1` host requirement controls
+same filesystem paths. The manifest's `^0.18.2` host requirement controls
 admission; it is not a claim that a stock host provides the seven optional
 version-1 host capabilities described below. The development SDK pin
 (`@getpaseo/plugin` `0.16.1`) is the published API used for source typechecking,
@@ -40,7 +40,7 @@ Select an exact commit using the fork's
 [installation guide](https://github.com/alexhopeoconnor/paseo/tree/workstation#optional-workstation-plugins).
 No private infrastructure repository or artifact registry is required.
 
-Build the plugin from reviewed source. This release selects plugin `0.4.1` and
+Build the plugin from reviewed source. This release selects plugin `0.4.2` and
 companion `alexhopeoconnor.paseo-codium-bridge@0.2.0` at protocol `2`. The
 companion may be built from reviewed source or supplied as its identical accepted
 VSIX. Install the verified VSIX with Codium's server launcher and the same data
