@@ -26,13 +26,26 @@ describe("confirmed host file opens", () => {
     };
     return { client, request, rpc, refresh, ref, openPanel, settings, open: createConfirmedFileOpener(client) };
   }
-  it("opts into only understood host capability versions", () => {
+  it("opts into only the seven understood host capability versions", () => {
     const { client } = fixture();
+    const advertised = {
+      confirmedFileOpen: 1, workspacePanelRetention: 1, workspacePanelCloseProtection: 1,
+      requestBoundPanelPlacement: 1, workspacePanelVisibility: 1, fileReveal: 1, textFilePanels: 1,
+    };
     expect(readHostCapabilities(client)).toEqual({});
-    expect(readHostCapabilities({ ...client, capabilities: { confirmedFileOpen: 1, workspacePanelRetention: 1, workspacePanelCloseProtection: 1 } } as PluginClientContext))
-      .toEqual({ confirmedFileOpen: 1, workspacePanelRetention: 1, workspacePanelCloseProtection: 1 });
-    expect(readHostCapabilities({ ...client, capabilities: { confirmedFileOpen: 2, workspacePanelRetention: true, workspacePanelCloseProtection: 2 } } as PluginClientContext))
-      .toEqual({ confirmedFileOpen: undefined, workspacePanelRetention: undefined, workspacePanelCloseProtection: undefined });
+    expect(readHostCapabilities({ ...client, capabilities: advertised } as PluginClientContext)).toEqual(advertised);
+    // Unknown versions, truthy non-1 values and extra names stay unsupported.
+    expect(readHostCapabilities({
+      ...client,
+      capabilities: {
+        confirmedFileOpen: 2, workspacePanelRetention: true, workspacePanelCloseProtection: 2,
+        requestBoundPanelPlacement: "1", workspacePanelVisibility: 0, fileReveal: 1.5, textFilePanels: null,
+        futureCapability: 1,
+      },
+    } as PluginClientContext)).toEqual({
+      confirmedFileOpen: undefined, workspacePanelRetention: undefined, workspacePanelCloseProtection: undefined,
+      requestBoundPanelPlacement: undefined, workspacePanelVisibility: undefined, fileReveal: undefined, textFilePanels: undefined,
+    });
   });
   it("resolves settings and workspace, then focuses before sending the original request ID and range", async () => {
     const f = fixture(), queue = editorQueue(f.request.hostId, f.request.workspaceId);
@@ -754,5 +767,95 @@ describe("browser file-panel visibility", () => {
     node.isConnected = true; doc.visibilityState = "hidden"; listeners.get("visibilitychange")!(); expect(changed).toHaveBeenLastCalledWith(false);
     doc.visibilityState = "visible"; listeners.get("visibilitychange")!(); expect(changed).toHaveBeenLastCalledWith(true);
     stop(); expect(disconnect).toHaveBeenCalledOnce(); expect(listeners.size).toBe(0);
+  });
+});
+
+describe("client swaps and real host removal", () => {
+  function clientFor(base: string) {
+    const openPanel = vi.fn();
+    const client = {
+      rpc: vi.fn(async () => ({
+        status: "ready" as const, revision: "1",
+        values: { codiumBaseUrl: base, openMode: "embedded" as const },
+      })),
+      paseo: { workspaces: { ref: () => ({ refresh: async () => ({ workspaceDirectory: "/worktree" }) }) } },
+      openPanel,
+    } as unknown as PluginClientContext;
+    return { client, openPanel };
+  }
+  function mutableHost() {
+    let current: PluginClientContext | undefined;
+    // The host exposes one stable plugin client while replacing the underlying
+    // daemon client. Calls must resolve that current client, not a captured one.
+    const host = {
+      get rpc() {
+        if (!current) throw new Error("Paseo host is disconnected: host-a");
+        return current.rpc;
+      },
+      get paseo() {
+        if (!current) throw new Error("Paseo host is disconnected: host-a");
+        return current.paseo;
+      },
+      openPanel: (...args: Parameters<PluginClientContext["openPanel"]>) => {
+        if (!current) throw new Error("Paseo host is disconnected: host-a");
+        return current.openPanel(...args);
+      },
+    } as unknown as PluginClientContext;
+    return {
+      host,
+      attach(next: PluginClientContext) { current = next; },
+      detach() { current = undefined; },
+    };
+  }
+  const request = (requestId: string): ConfirmedFileOpenContext => ({
+    requestId, hostId: "host-a", workspaceId: "workspace-a", workspaceDirectory: "/worktree",
+    path: "src/main.ts", disposition: "preferred", platform: "web", signal: { aborted: false },
+  });
+
+  it("keeps dirty protection and queued identities across C1 -> null -> C2 and routes a direct swap to C2", async () => {
+    const proxy = mutableHost(), first = clientFor("https://a.example.com");
+    proxy.attach(first.client);
+    const open = createConfirmedFileOpener(proxy.host);
+    const queue = editorQueue("host-a", "workspace-a");
+
+    await expect(open(request("request_c1"))).resolves.toBe("handled");
+    expect(queue.peekForConnection(connectionA)?.requestId).toBe("request_c1");
+    expect(first.openPanel).toHaveBeenCalledWith("codium", expect.objectContaining({ workspaceId: "workspace-a" }));
+    expect(editorReceipts.get("request_c1")).toMatchObject({ outcome: "queued" });
+
+    // Transient C1 -> null: calls reject against the host, but dirty/unknown
+    // protection and the unsent queue entry are not discarded.
+    proxy.detach();
+    expect(shouldProtectEditor({ dirty: true, known: true, connected: false }, false, 2, 2, true)).toBe(true);
+    expect(shouldProtectEditor({ dirty: false, known: false, connected: false }, false, 2, 2, true)).toBe(true);
+    await expect(open(request("request_offline"))).rejects.toThrow("disconnected");
+    expect(queue.peekForConnection(connectionA)?.requestId).toBe("request_c1");
+
+    // Reconnect C2 with the same connection keeps the earlier identity and
+    // routes the new request through the current client.
+    const second = clientFor("https://a.example.com");
+    proxy.attach(second.client);
+    await expect(open(request("request_c2"))).resolves.toBe("handled");
+    expect(second.openPanel).toHaveBeenCalledOnce();
+    expect(queue.peekForConnection(connectionA)?.requestId).toBe("request_c1");
+    queue.complete("request_c1", connectionA, "opened");
+    expect(queue.peekForConnection(connectionA)?.requestId).toBe("request_c2");
+    expect(editorReceipts.get("request_c1")).toMatchObject({ outcome: "opened" });
+
+    // Direct C1 -> C2 with a new connection cannot send the old pending intent
+    // through the new editor; it is retired truthfully as not sent.
+    const third = clientFor("https://b.example.com");
+    proxy.attach(third.client);
+    await expect(open(request("request_c3"))).resolves.toBe("handled");
+    expect(third.openPanel).toHaveBeenCalledOnce();
+    expect(queue.peekForConnection(connectionA)).toBeUndefined();
+    expect(editorReceipts.get("request_c2")).toMatchObject({ outcome: "not_sent", reason: "connection_changed" });
+    expect(queue.peekForConnection(connectionB)?.requestId).toBe("request_c3");
+
+    // Real host removal or plugin teardown clears queues and receipts, unlike a
+    // transient client swap. A stale identity cannot dispatch afterwards.
+    clearEditorQueues();
+    expect(editorQueue("host-a", "workspace-a").peek()).toBeUndefined();
+    expect(editorReceipts.get("request_c3")).toBeUndefined();
   });
 });

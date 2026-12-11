@@ -19,13 +19,14 @@ unknown outcomes are never retried automatically.
 ## Setup
 
 Requires a reviewed workstation-fork release and VSCodium Web with access to the
-same filesystem paths. The manifest's `^0.19.0` host requirement controls
-admission; it is not a claim that a stock host provides the seven optional
-version-1 host capabilities described below. The development SDK pin
-(`@getpaseo/plugin` `0.16.1`) is the published API used for source typechecking,
-not another host requirement. Missing capabilities keep the fallbacks below. For
-embedded mode, run both services as the same Unix user and install the
-[companion extension](companion/README.md).
+same filesystem paths. The manifest's `^0.19.0 || 0.21.1` host requirement controls
+admission: `^0.19.0` keeps the earlier accepted range and the exact `0.21.1` target
+is admitted separately, including its `0.21.1-workstation.N` stable core. Admission
+is not a claim that a stock host provides the seven optional version-1 host
+capabilities described below. The development SDK pin (`@getpaseo/plugin` `0.16.1`)
+is the published API used for source typechecking, not another host requirement.
+Missing capabilities keep the fallbacks below. For embedded mode, run both services
+as the same Unix user and install the [companion extension](companion/README.md).
 
 ```bash
 paseo plugin add github:alexhopeoconnor/paseo-codium --ref FULL_REVIEWED_COMMIT
@@ -40,7 +41,7 @@ Select an exact commit using the fork's
 [installation guide](https://github.com/alexhopeoconnor/paseo/tree/workstation#optional-workstation-plugins).
 No private infrastructure repository or artifact registry is required.
 
-Build the plugin from reviewed source. This release selects plugin `0.4.3` and
+Build the plugin from reviewed source. This release selects plugin `0.4.4` and
 companion `alexhopeoconnor.paseo-codium-bridge@0.2.0` at protocol `2`. The
 companion may be built from reviewed source or supplied as its identical accepted
 VSIX. Install the verified VSIX with Codium's server launcher and the same data
@@ -154,6 +155,30 @@ same-origin authenticated access only, not Codium backend or companion health.
 - Workspace folders are navigation context, not a filesystem sandbox. Both
   applications retain their host account's access. Embedding requires the Codium
   endpoint to allow Paseo in its framing policy.
+
+## Compatibility and acceptance
+
+Run `npm run typecheck` and `npm test` in the isolated build copy described under
+Development. The admission test covers the manifest literal only. The following
+acceptance must run against the exact packaged host because the host performs
+semver admission and capability detection:
+
+- Both the app and daemon admit plugin `0.4.4` on the selected `0.21.1` package
+  and report the same manifest requirement. Record the plugin source commit,
+  payload hash and package hash separately.
+- Confirm the seven `1`-version capabilities are advertised before claiming the
+  direct path: `confirmedFileOpen`, `workspacePanelRetention`,
+  `workspacePanelCloseProtection`, `requestBoundPanelPlacement`,
+  `workspacePanelVisibility`, `fileReveal` and `textFilePanels`. A host without
+  them must keep the documented fallbacks; admission alone is not support.
+- With a dirty embedded editor, exercise `C1 -> null -> C2` and direct
+  `C1 -> C2` client swaps. Close/reconnect protection, retained editor identity,
+  queued file identity, request-bound placement and current-client routing must
+  survive. A real host removal or plugin teardown must clear queues and receipts.
+- Reuse the accepted companion `0.2.0` VSIX only if its bytes are unchanged.
+  A changed plugin payload needs the new `0.4.4` identity.
+- The simulated access probe does not establish real authenticated Codium
+  editing or companion pairing; run that acceptance separately.
 
 ## Development
 
