@@ -19,14 +19,17 @@ unknown outcomes are never retried automatically.
 ## Setup
 
 Requires a reviewed workstation-fork release and VSCodium Web with access to the
-same filesystem paths. The manifest's `^0.19.0 || 0.21.1` host requirement controls
-admission: `^0.19.0` keeps the earlier accepted range and the exact `0.21.1` target
-is admitted separately, including its `0.21.1-workstation.N` stable core. Admission
-is not a claim that a stock host provides the seven optional version-1 host
-capabilities described below. The development SDK pin (`@getpaseo/plugin` `0.16.1`)
-is the published API used for source typechecking, not another host requirement.
-Missing capabilities keep the fallbacks below. For embedded mode, run both services
-as the same Unix user and install the [companion extension](companion/README.md).
+same filesystem paths. The manifest's `^0.19.0 || 0.21.1 || 0.21.2` host requirement
+controls admission: `^0.19.0` keeps the earlier accepted range and the exact
+`0.21.1` and `0.21.2` targets are admitted separately, each through its matching
+workstation stable core. Admission is not a claim that a stock host
+provides the seven optional version-1 host capabilities described below. The
+development SDK pin (`@getpaseo/plugin` `0.16.1`) is the published API used for
+source typechecking, not another host requirement; its `zod` 4.6.7 already matches
+the v0.21.2 plugin peer. The v0.21.2 host adds no new required capability to the
+seven version-1 names, so the same capability gate and fallbacks apply. Missing
+capabilities keep the fallbacks below. For embedded mode, run both services as the
+same Unix user and install the [companion extension](companion/README.md).
 
 ```bash
 paseo plugin add github:alexhopeoconnor/paseo-codium --ref FULL_REVIEWED_COMMIT
@@ -41,7 +44,7 @@ Select an exact commit using the fork's
 [installation guide](https://github.com/alexhopeoconnor/paseo/tree/workstation#optional-workstation-plugins).
 No private infrastructure repository or artifact registry is required.
 
-Build the plugin from reviewed source. This release selects plugin `0.4.4` and
+Build the plugin from reviewed source. This release selects plugin `0.4.5` and
 companion `alexhopeoconnor.paseo-codium-bridge@0.2.0` at protocol `2`. The
 companion may be built from reviewed source or supplied as its identical accepted
 VSIX. Install the verified VSIX with Codium's server launcher and the same data
@@ -163,7 +166,7 @@ Development. The admission test covers the manifest literal only. The following
 acceptance must run against the exact packaged host because the host performs
 semver admission and capability detection:
 
-- Both the app and daemon admit plugin `0.4.4` on the selected `0.21.1` package
+- Both the app and daemon admit plugin `0.4.5` on the selected `0.21.2` package
   and report the same manifest requirement. Record the plugin source commit,
   payload hash and package hash separately.
 - Confirm the seven `1`-version capabilities are advertised before claiming the
@@ -176,9 +179,14 @@ semver admission and capability detection:
   queued file identity, request-bound placement and current-client routing must
   survive. A real host removal or plugin teardown must clear queues and receipts.
 - Reuse the accepted companion `0.2.0` VSIX only if its bytes are unchanged.
-  A changed plugin payload needs the new `0.4.4` identity.
+  A changed plugin payload needs the new `0.4.5` identity.
 - The simulated access probe does not establish real authenticated Codium
   editing or companion pairing; run that acceptance separately.
+
+Rollback compatibility: retained `0.4.4` admits `0.21.1` but not `0.21.2`;
+retained `0.4.3` stops at `0.19.x`. On a `0.21.2` host, roll the host package
+back before selecting either payload, or prepare a separately reviewed
+`0.21.2`-admitted rollback payload. Plugin `0.4.5` admits both host cores.
 
 ## Development
 

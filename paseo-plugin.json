@@ -3,6 +3,6 @@
   "name": "VSCodium",
   "description": "Open Paseo workspaces and files in a separately hosted VSCodium Web IDE.",
   "requirements": {
-    "paseo": "^0.19.0 || 0.21.1"
+    "paseo": "^0.19.0 || 0.21.1 || 0.21.2"
   }
 }
