@@ -16,7 +16,7 @@ export interface HostCapabilities {
 }
 
 export function readHostCapabilities(client: PluginClientContext): HostCapabilities {
-  const capabilities = (client as PluginClientContext & { capabilities?: unknown }).capabilities;
+  const capabilities: unknown = (client as PluginClientContext & { capabilities?: unknown }).capabilities;
   if (!capabilities || typeof capabilities !== "object") return {};
   const values = capabilities as Record<string, unknown>;
   return {

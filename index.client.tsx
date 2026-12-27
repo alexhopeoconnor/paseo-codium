@@ -4,8 +4,9 @@ import { CodiumSettingsScreen } from "./client/settings";
 import { CodiumWorkspacePanel } from "./client/workspace-panel";
 import { clearEditorQueues, editorQueue } from "./client/editor-session";
 import { newRequestId } from "./client/web";
-import { openPanelOptions, readHostCapabilities, revealPaseoFile, type CompatibleFilePanelContribution } from "./client/host-capabilities";
+import { readHostCapabilities, revealPaseoFile, type CompatibleFilePanelContribution } from "./client/host-capabilities";
 import { createConfirmedFileOpener } from "./client/file-open";
+import { openOrdinaryCodium } from "./client/open-panel";
 
 const extensions = ["md", "mdx", "txt", "py", "pyi", "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "jsonc", "yaml", "yml", "toml", "ini", "conf", "sh", "bash", "html", "css", "scss", "svg", "xml", "sql", "go", "rs", "c", "cpp", "cc", "h", "hpp", "cs", "java", "kt", "rb", "php", "vue", "svelte", "tex", "typ"];
 const filenames = ["Dockerfile", "Containerfile", "Makefile", "Justfile", ".gitignore", ".gitattributes", ".editorconfig", "LICENSE"];
@@ -32,7 +33,7 @@ export default function contribute(client: PluginClientContext) {
     client.addCommandCenterItem({
       id: "open-codium", title: "Open workspace in VSCodium", icon: "Code",
       keywords: ["editor", "code", "ide"], context: "workspace",
-      onSelect({ openPanel }) { openPanel("codium"); },
+      onSelect({ workspace }) { openOrdinaryCodium(client, workspace.id); },
     }),
     client.addFilePanel({
       ...(directOpen ? { onOpen: createConfirmedFileOpener(client) } : {}),
@@ -43,9 +44,12 @@ export default function contribute(client: PluginClientContext) {
           workspaceId: props.workspaceId, path: props.file.path, source: "plugin", intent: "explicit",
         }, options) : undefined}
         openEditor={(target, connectionKey) => {
-        const queue = editorQueue(props.host.id, props.workspaceId), requestId = newRequestId();
-        queue.route({ requestId, target, connectionKey }, () => client.openPanel("codium", openPanelOptions(capabilities, props.workspaceId)));
-      }} />,
+          const queue = editorQueue(props.host.id, props.workspaceId), requestId = newRequestId();
+          queue.route({ requestId, target, connectionKey }, () => openOrdinaryCodium(client, props.workspaceId, () => {
+            if (!props.navigation) throw new Error("Workspace navigation is not available on this client.");
+            props.navigation.openWorkspace({ workspaceId: props.workspaceId, serverId: props.host.id });
+          }));
+        }} />,
     } satisfies CompatibleFilePanelContribution),
   ];
   return () => { for (const cleanup of cleanups) cleanup(); clearEditorQueues(); };

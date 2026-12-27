@@ -42,7 +42,7 @@ describe("confirmed host file opens", () => {
         requestBoundPanelPlacement: "1", workspacePanelVisibility: 0, fileReveal: 1.5, textFilePanels: null,
         futureCapability: 1,
       },
-    } as PluginClientContext)).toEqual({
+    } as unknown as PluginClientContext)).toEqual({
       confirmedFileOpen: undefined, workspacePanelRetention: undefined, workspacePanelCloseProtection: undefined,
       requestBoundPanelPlacement: undefined, workspacePanelVisibility: undefined, fileReveal: undefined, textFilePanels: undefined,
     });
@@ -63,6 +63,31 @@ describe("confirmed host file opens", () => {
     expect(() => f.open({ ...f.request, path: "src/other.ts" })).toThrow("reused for a different file");
     expect(f.openPanel).toHaveBeenCalledOnce();
     expect(editorQueue("host-a", "workspace-a").peek()?.target.path).toBe("/worktree/src/main.ts");
+  });
+  it("keeps delayed confirmed opens request-bound even when native ordinary placement is available", async () => {
+    const f = fixture(), workspaceLayout = vi.fn(() => { throw new Error("Ordinary placement must not handle a confirmed request"); });
+    Object.assign(f.client, { workspaceLayout, capabilities: { requestBoundPanelPlacement: 1 } });
+    const open = createConfirmedFileOpener(f.client);
+    let finish!: (settings: typeof f.settings) => void;
+    f.rpc.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const request = { ...f.request, disposition: "side" as const };
+    const pending = open(request);
+    expect(open(request)).toBe(pending);
+    expect(f.openPanel).not.toHaveBeenCalled();
+    // The host may change active workspace/pane during settings resolution.
+    // Only the original request capability can select the confirmed destination.
+    finish(f.settings);
+    await expect(pending).resolves.toBe("handled");
+    expect(f.openPanel.mock.calls).toEqual([["codium", { workspaceId: "workspace-a", requestId: request.requestId }]]);
+    expect(workspaceLayout).not.toHaveBeenCalled();
+    expect(editorQueue("host-a", "workspace-a").peek()).toMatchObject({
+      requestId: request.requestId, signal: request.signal,
+      target: { path: "/worktree/src/main.ts", line: 4, lineEnd: 8 },
+    });
+    expect(() => open({ ...request, path: "src/other.ts" })).toThrow("reused for a different file");
+    request.signal = { aborted: true };
+    expect(() => open(request)).toThrow("cancelled");
+    expect(f.openPanel).toHaveBeenCalledOnce();
   });
   it("coalesces one intent through asynchronous resolution and completion but allows an intentional repeat", async () => {
     const f = fixture();
@@ -673,7 +698,7 @@ describe("approved host capability adapter", () => {
     });
     expect(readHostCapabilities({ ...client, capabilities: {
       requestBoundPanelPlacement: 2, workspacePanelVisibility: true, fileReveal: 1, textFilePanels: 2,
-    } } as PluginClientContext)).toMatchObject({ requestBoundPanelPlacement: undefined, workspacePanelVisibility: undefined, textFilePanels: undefined });
+    } } as unknown as PluginClientContext)).toMatchObject({ requestBoundPanelPlacement: undefined, workspacePanelVisibility: undefined, textFilePanels: undefined });
   });
   it("sends the original request id only to a request-bound host", () => {
     expect(openPanelOptions({}, "workspace-a", "request_1234")).toEqual({ workspaceId: "workspace-a" });

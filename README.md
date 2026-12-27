@@ -19,15 +19,15 @@ unknown outcomes are never retried automatically.
 ## Setup
 
 Requires a reviewed workstation-fork release and VSCodium Web with access to the
-same filesystem paths. The manifest's `^0.19.0 || 0.21.1 || 0.21.2 || 0.21.5` host requirement
+same filesystem paths. The manifest's `^0.19.0 || 0.21.1 || 0.21.2 || 0.21.5 || 0.22.4` host requirement
 controls admission: `^0.19.0` keeps the earlier accepted range and the exact
-`0.21.1`, `0.21.2` and `0.21.5` targets are admitted separately, each through its matching
+`0.21.1`, `0.21.2`, `0.21.5` and `0.22.4` targets are admitted separately, each through its matching
 workstation stable core. Admission is not a claim that a stock host
 provides the seven optional version-1 host capabilities described below. The
 development SDK pin (`@getpaseo/plugin` `0.16.1`) is the published API used for
 source typechecking, not another host requirement; its `zod` 4.6.7 already matches
-the v0.21.5 plugin peer. The v0.21.5 host adds no new required capability to the
-seven version-1 names, so the same capability gate and fallbacks apply. Missing
+the plugin peer. The seven version-1 capability gates remain in use for the
+v0.22.4 integration. Missing
 capabilities keep the fallbacks below. For embedded mode, run both services as the
 same Unix user and install the [companion extension](companion/README.md).
 
@@ -44,7 +44,7 @@ Select an exact commit using the fork's
 [installation guide](https://github.com/alexhopeoconnor/paseo/tree/workstation#optional-workstation-plugins).
 No private infrastructure repository or artifact registry is required.
 
-Build the plugin from reviewed source. This release selects plugin `0.4.6` and
+Build the plugin from reviewed source. This release selects plugin `0.4.7` and
 companion `alexhopeoconnor.paseo-codium-bridge@0.2.0` at protocol `2`. The
 companion may be built from reviewed source or supplied as its identical accepted
 VSIX. Install the verified VSIX with Codium's server launcher and the same data
@@ -161,14 +161,37 @@ same-origin authenticated access only, not Codium backend or companion health.
 
 ## Compatibility and acceptance
 
+Source verification also runs all four TypeScript configurations and 227 unit tests against the candidate 0.22.4 fork SDK. The historical SDK pin remains for older-host API coverage; packaged editor interoperability remains a separate acceptance gate.
+
+Ordinary command and preview opens use `workspaceLayout.open` when the host
+provides it, with its default reveal/reuse behavior and host-owned placement.
+Preview opens explicitly activate the original host/workspace before opening
+and queueing the file. A native preview requires the client navigation API;
+missing navigation or a native placement failure is surfaced without a second
+open or queued file. Hosts without `workspaceLayout` keep legacy `openPanel`
+navigation. Detection uses the API itself, independently from version admission
+and the seven optional capabilities. The pinned 0.16.1 SDK has no layout API;
+a minimal local type describes only the native operation used here.
+
+Confirmed opens continue through the host's request-bound `openPanel` route,
+including the original workspace/request identity and cancellation lifetime.
+They do not use the ordinary adapter. File targets and connection identity stay
+in the editor queue; no live request capability or credentials are stored in
+native layout params. Dirty-close protection, retention, visibility and reveal
+remain under the existing host capability gates.
+
 Run `npm run typecheck` and `npm test` in the isolated build copy described under
 Development. The admission test covers the manifest literal only. The following
 acceptance must run against the exact packaged host because the host performs
 semver admission and capability detection:
 
-- Both the app and daemon admit plugin `0.4.6` on the selected `0.21.5` package
+- Both the app and daemon admit plugin `0.4.7` on the selected `0.22.4` workstation package
   and report the same manifest requirement. Record the plugin source commit,
   payload hash and package hash separately.
+- Command and preview opens reveal the intended existing editor without remount,
+  including repeated targets, an editor in a side pane, workspace changes and
+  compact/phone placement. Confirmed delayed opens preserve their original
+  request and pane, and native failure never dispatches a legacy open.
 - Confirm the seven `1`-version capabilities are advertised before claiming the
   direct path: `confirmedFileOpen`, `workspacePanelRetention`,
   `workspacePanelCloseProtection`, `requestBoundPanelPlacement`,
@@ -179,12 +202,12 @@ semver admission and capability detection:
   queued file identity, request-bound placement and current-client routing must
   survive. A real host removal or plugin teardown must clear queues and receipts.
 - Reuse the accepted companion `0.2.0` VSIX only if its bytes are unchanged.
-  A changed plugin payload needs the new `0.4.6` identity.
+  A changed plugin payload needs the new `0.4.7` identity.
 - The simulated access probe does not establish real authenticated Codium
   editing or companion pairing; run that acceptance separately.
 
 For rollback, restore the 0.21.2 host before selecting the retained 0.4.5
-payload. Version 0.4.6 accepts both host cores. Verify the exact package and
+payload. Version 0.4.7 also admits the retained host cores. Verify the exact package and
 plugin pair before switching a live host.
 
 ## Development
