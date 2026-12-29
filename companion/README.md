@@ -11,7 +11,7 @@ The extension activates automatically, works in Restricted Mode and needs no
 separate configuration. Browser authentication remains with your Codium endpoint.
 
 This bridge is version `0.2.0` and speaks protocol `2`; the current source candidate
-selects plugin `0.4.7`. Accept the exact plugin/bridge pair together before deployment.
+selects plugin `0.4.8`. Accept the exact plugin/bridge pair together before deployment.
 A peer with a different protocol is rejected instead of being interpreted loosely.
 The companion reserves each request ID with its target fingerprint before opening
 a file; a duplicate joins the same operation, while conflicting reuse fails without
